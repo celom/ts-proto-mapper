@@ -1,4 +1,4 @@
-import type { Transformer, SafeTransformer, TransformResult } from './types.js';
+import type { Transformer, SafeTransformer, TransformResult, Mapper } from './types.js';
 
 /**
  * Create a basic transformer
@@ -10,6 +10,18 @@ export function createTransformer<TProto, TDomain>(config: {
   return {
     encode: config.encode,
     decode: config.decode,
+  };
+}
+
+/**
+ * Convert a mapper into a transformer for use as a nested field transformer
+ */
+export function toTransformer<TProto, TDomain>(
+  mapper: Mapper<TProto, TDomain>,
+): Transformer<TProto, TDomain> {
+  return {
+    encode: (value: TDomain) => mapper.encode(value),
+    decode: (value: TProto) => mapper.decode(value),
   };
 }
 

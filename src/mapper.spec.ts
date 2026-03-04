@@ -14,11 +14,14 @@ import {
   optional,
   array,
   nullable,
+  record,
   timestamp,
   json,
   identity,
   trimmedString,
   withValidation,
+  withLogging,
+  toTransformer,
   TransformError,
   EnumMappingError,
 } from './index.js';
@@ -311,6 +314,62 @@ describe('Transformer Combinators', () => {
       expect(nullableTransformer.decode(undefined)).toBeNull();
     });
   });
+
+  describe('nullable + array composition', () => {
+    const base = createTransformer<number, string>({
+      encode: (str) => Number(str),
+      decode: (num) => String(num),
+    });
+
+    it('nullable(array(transformer)) should handle null wrapping an array', () => {
+      const t = nullable(array(base));
+
+      expect(t.encode(['1', '2'])).toEqual([1, 2]);
+      expect(t.encode(null)).toBeUndefined();
+      expect(t.encode(undefined)).toBeUndefined();
+
+      expect(t.decode([1, 2])).toEqual(['1', '2']);
+      expect(t.decode(null)).toBeNull();
+      expect(t.decode(undefined)).toBeNull();
+    });
+
+    it('array(nullable(transformer)) should handle arrays with nullable elements', () => {
+      const t = array(nullable(base));
+
+      expect(t.encode(['1', null, '3', undefined])).toEqual([
+        1,
+        undefined,
+        3,
+        undefined,
+      ]);
+      expect(t.decode([1, null, 3, undefined])).toEqual([
+        '1',
+        null,
+        '3',
+        null,
+      ]);
+    });
+  });
+
+  describe('record', () => {
+    it('should transform record values', () => {
+      const base = createTransformer<number, string>({
+        encode: (str) => Number(str),
+        decode: (num) => String(num),
+      });
+
+      const t = record(base);
+
+      expect(t.encode({ a: '1', b: '2' })).toEqual({ a: 1, b: 2 });
+      expect(t.decode({ a: 1, b: 2 })).toEqual({ a: '1', b: '2' });
+    });
+
+    it('should handle empty records', () => {
+      const t = record(identity<string>());
+      expect(t.encode({})).toEqual({});
+      expect(t.decode({})).toEqual({});
+    });
+  });
 });
 
 describe('Built-in Transformers', () => {
@@ -597,6 +656,58 @@ describe('Object Mapper', () => {
       expect(result.firstName).toBe('john');
       expect(result.lastName).toBe('DOE');
     });
+  });
+});
+
+describe('toTransformer', () => {
+  it('should convert a mapper to a transformer', () => {
+    interface SimpleDomain {
+      firstName: string;
+      lastName: string;
+    }
+
+    const innerMapper = createMapper<ProtoProfile, SimpleDomain>(
+      ProfileSchema,
+      {
+        fields: {
+          firstName: trimmedString,
+        },
+      },
+    );
+
+    const transformer = toTransformer(innerMapper);
+
+    const domain: SimpleDomain = { firstName: '  John  ', lastName: 'Doe' };
+    const proto = transformer.encode(domain);
+    expect(proto.firstName).toBe('  John  '); // encode passes through
+    expect(proto.lastName).toBe('Doe');
+
+    const decoded = transformer.decode(proto);
+    expect(decoded.firstName).toBe('John'); // decode trims
+    expect(decoded.lastName).toBe('Doe');
+  });
+});
+
+describe('withLogging (custom logger)', () => {
+  it('should use custom logger instead of console', () => {
+    const logs: string[] = [];
+    const customLogger = {
+      log: (message: string, ..._args: unknown[]) => logs.push(message),
+    };
+
+    const base = createTransformer<number, string>({
+      encode: (str) => Number(str),
+      decode: (num) => String(num),
+    });
+
+    const logged = withLogging(base, 'Test', customLogger);
+
+    logged.encode('42');
+    expect(logs).toEqual(['[Test] Encoding:', '[Test] Encoded:']);
+
+    logs.length = 0;
+    logged.decode(42);
+    expect(logs).toEqual(['[Test] Decoding:', '[Test] Decoded:']);
   });
 });
 

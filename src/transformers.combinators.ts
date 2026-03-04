@@ -40,6 +40,32 @@ export function array<TProto, TDomain>(
 }
 
 /**
+ * Create a record/map transformer that applies a value transformer to each entry
+ *
+ * Useful for protobuf `map<string, V>` fields where values need transformation.
+ */
+export function record<TProto, TDomain>(
+  valueTransformer: Transformer<TProto, TDomain>,
+): Transformer<Record<string, TProto>, Record<string, TDomain>> {
+  return {
+    encode: (values: Record<string, TDomain>) => {
+      const result: Record<string, TProto> = {};
+      for (const [key, value] of Object.entries(values)) {
+        result[key] = valueTransformer.encode(value);
+      }
+      return result;
+    },
+    decode: (values: Record<string, TProto>) => {
+      const result: Record<string, TDomain> = {};
+      for (const [key, value] of Object.entries(values)) {
+        result[key] = valueTransformer.decode(value);
+      }
+      return result;
+    },
+  };
+}
+
+/**
  * Create a nullable transformer (handles null and undefined)
  */
 export function nullable<TProto, TDomain>(

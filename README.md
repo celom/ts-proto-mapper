@@ -222,6 +222,15 @@ const statusArray = array(statusTransformer);
 // Transformer<number[], ('active' | 'inactive')[]>
 ```
 
+#### `record`
+
+```typescript
+const timestampMap = record(timestamp);
+// Transformer<Record<string, Timestamp>, Record<string, Date>>
+```
+
+Transforms each value in a `Record<string, V>`. Useful for protobuf `map<string, V>` fields.
+
 #### `composeTransformers`
 
 ```typescript
@@ -265,11 +274,30 @@ const validatedEmail = withValidation(emailTransformer, {
 });
 ```
 
+#### `toTransformer`
+
+Converts a `Mapper` into a `Transformer` for use as a nested field transformer:
+
+```typescript
+const addressMapper = createMapper<ProtoAddress, DomainAddress>(ProtoAddressSchema);
+
+const userMapper = createMapper<ProtoUser, DomainUser>(ProtoUserSchema, {
+  fields: {
+    address: optional(toTransformer(addressMapper)),
+  },
+});
+```
+
 #### `withLogging`
 
 ```typescript
 const logged = withLogging(statusTransformer, 'Status');
+
+// With a custom logger
+const logged = withLogging(statusTransformer, 'Status', myLogger);
 ```
+
+Accepts an optional `TransformLogger` (any object with a `log` method). Defaults to `console`.
 
 ### Safe Transformations
 
@@ -320,12 +348,7 @@ const addressMapper = createMapper<ProtoAddress, DomainAddress>(ProtoAddressSche
 
 const userMapper = createMapper<ProtoUser, DomainUser>(ProtoUserSchema, {
   fields: {
-    address: optional(
-      createTransformer({
-        encode: (addr) => addressMapper.encode(addr),
-        decode: (addr) => addressMapper.decode(addr),
-      }),
-    ),
+    address: optional(toTransformer(addressMapper)),
   },
 });
 ```

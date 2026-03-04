@@ -21,6 +21,7 @@ export { TransformError, EnumMappingError } from './errors.js';
 export {
   createTransformer,
   createSafeTransformer,
+  toTransformer,
 } from './transformers.builders.js';
 
 // Enum transformers
@@ -35,6 +36,7 @@ export {
   optional,
   array,
   nullable,
+  record,
 } from './transformers.combinators.js';
 
 // Built-in transformers
@@ -48,4 +50,8 @@ export {
 } from './transformers.primitives.js';
 
 // Helpers
-export { withValidation, withLogging } from './transformers.helpers.js';
+export {
+  withValidation,
+  withLogging,
+  type TransformLogger,
+} from './transformers.helpers.js';
