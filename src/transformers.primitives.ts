@@ -10,7 +10,7 @@ import type { JsonObject } from '@bufbuild/protobuf';
  * Timestamp transformer with safer encoding that handles various date formats
  * Use this for timestamp with timezone columns
  */
-export const timestamp: Transformer<Timestamp, Date | string | number> = {
+export const timestamp: Transformer<Timestamp, Date> = {
   encode: (date) => {
     // Already a valid Date — fast path
     if (date instanceof Date && !isNaN(date.getTime())) {
@@ -29,7 +29,7 @@ export const timestamp: Transformer<Timestamp, Date | string | number> = {
       `timestamp.encode expected a valid Date (or coercible string/number), got: ${String(date)}`,
     );
   },
-  decode: (ts: Timestamp) => timestampDate(ts),
+  decode: (ts) => timestampDate(ts),
 };
 
 /**
@@ -39,7 +39,7 @@ export const timestamp: Transformer<Timestamp, Date | string | number> = {
  * Handles conversion between Protobuf Timestamp and JavaScript Date objects
  * where only the date portion is significant (time is set to midnight UTC)
  */
-export const datestamp: Transformer<Timestamp, Date | string | number> = {
+export const datestamp: Transformer<Timestamp, Date> = {
   encode: (date) => {
     let d: Date;
 

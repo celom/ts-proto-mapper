@@ -38,7 +38,7 @@ describe('Primitive Transformers', () => {
 
       it('should accept string date input without cast', () => {
         const dateString = '2024-01-15T10:30:00.000Z';
-        const result = timestamp.encode(dateString);
+        const result = timestamp.encode(dateString as any);
 
         const expected = new Date(dateString);
         expect(result.seconds).toBe(
@@ -48,7 +48,7 @@ describe('Primitive Transformers', () => {
 
       it('should accept number timestamp input without cast', () => {
         const timestamp_ms = 1705317000000;
-        const result = timestamp.encode(timestamp_ms);
+        const result = timestamp.encode(timestamp_ms as any);
 
         expect(result.seconds).toBe(BigInt(Math.floor(timestamp_ms / 1000)));
       });
@@ -787,7 +787,7 @@ describe('Primitive Transformers', () => {
 
     it('should throw TypeError for non-serializable types', () => {
       const transformer = typedStruct<any>();
-      expect(() => transformer.encode({ fn: () => {} })).toThrow(TypeError);
+      expect(() => transformer.encode({ fn: () => { } })).toThrow(TypeError);
     });
   });
 
@@ -830,7 +830,7 @@ describe('Primitive Transformers', () => {
       });
 
       it('should throw TypeError for Function values', () => {
-        expect(() => struct.encode({ fn: () => {} })).toThrow(TypeError);
+        expect(() => struct.encode({ fn: () => { } })).toThrow(TypeError);
       });
 
       it('should throw TypeError for Symbol values', () => {
