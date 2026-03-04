@@ -154,18 +154,18 @@ const userMapper = createMapper<ProtoUser, DomainUser>(ProtoUserSchema, {
 #### `timestamp`
 
 ```typescript
-const timestamp: Transformer<Timestamp, Date>;
+const timestamp: Transformer<Timestamp, Date | string | number>;
 ```
 
-Converts proto timestamps to Date objects.
+Converts proto timestamps to Date objects. Encode accepts `Date`, ISO strings, or millisecond timestamps.
 
 #### `datestamp`
 
 ```typescript
-const datestamp: Transformer<Timestamp, Date>;
+const datestamp: Transformer<Timestamp, Date | string | number>;
 ```
 
-Like `timestamp`, but normalizes to midnight UTC (date-only).
+Like `timestamp`, but normalizes to midnight UTC (date-only). Encode accepts `Date`, ISO strings, or millisecond timestamps.
 
 #### `json`
 
@@ -191,13 +191,38 @@ const trimmedString: Transformer<string, string>;
 
 Trims whitespace on decode.
 
+#### `bigintToNumber`
+
+```typescript
+const bigintToNumber: Transformer<bigint, number>;
+```
+
+Converts protobuf `int64`/`uint64` (`bigint`) to `number`. Throws `RangeError` if the value exceeds safe integer range.
+
+#### `bigintToString`
+
+```typescript
+const bigintToString: Transformer<bigint, string>;
+```
+
+Converts protobuf `int64`/`uint64` (`bigint`) to `string`. Use when values may exceed safe integer range.
+
 #### `struct`
 
 ```typescript
-const struct: Transformer<JsonObject, Record<string, unknown>>;
+const struct: Transformer<JsonObject, unknown>;
 ```
 
-Converts `google.protobuf.Struct` JSON objects.
+Converts `google.protobuf.Struct` JSON objects. Sanitizes values (strips `undefined`, converts `Date` to ISO strings).
+
+#### `typedStruct`
+
+```typescript
+const metadata = typedStruct<MyType>();
+// Transformer<JsonObject, MyType>
+```
+
+Like `struct`, but generic so consumers don't need to cast.
 
 ### Transformer Combinators
 
