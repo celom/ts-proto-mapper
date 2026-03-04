@@ -47,6 +47,9 @@ export {
   identity,
   trimmedString,
   struct,
+  typedStruct,
+  bigintToNumber,
+  bigintToString,
 } from './transformers.primitives.js';
 
 // Helpers

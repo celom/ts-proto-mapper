@@ -10,6 +10,9 @@ import {
   identity,
   trimmedString,
   struct,
+  typedStruct,
+  bigintToNumber,
+  bigintToString,
 } from './index.js';
 
 describe('Primitive Transformers', () => {
@@ -33,9 +36,9 @@ describe('Primitive Transformers', () => {
         expect(result.seconds).toBe(BigInt(expectedSeconds));
       });
 
-      it('should coerce string date input', () => {
+      it('should accept string date input without cast', () => {
         const dateString = '2024-01-15T10:30:00.000Z';
-        const result = timestamp.encode(dateString as any);
+        const result = timestamp.encode(dateString);
 
         const expected = new Date(dateString);
         expect(result.seconds).toBe(
@@ -43,9 +46,9 @@ describe('Primitive Transformers', () => {
         );
       });
 
-      it('should coerce number timestamp input', () => {
+      it('should accept number timestamp input without cast', () => {
         const timestamp_ms = 1705317000000;
-        const result = timestamp.encode(timestamp_ms as any);
+        const result = timestamp.encode(timestamp_ms);
 
         expect(result.seconds).toBe(BigInt(Math.floor(timestamp_ms / 1000)));
       });
@@ -661,6 +664,130 @@ describe('Primitive Transformers', () => {
 
       // Trim will remove leading/trailing \n\t\r but preserve "\
       expect(decoded).toBe('"\\');
+    });
+  });
+
+  describe('bigintToNumber', () => {
+    describe('encode', () => {
+      it('should convert number to bigint', () => {
+        expect(bigintToNumber.encode(42)).toBe(42n);
+      });
+
+      it('should convert zero', () => {
+        expect(bigintToNumber.encode(0)).toBe(0n);
+      });
+
+      it('should convert negative numbers', () => {
+        expect(bigintToNumber.encode(-100)).toBe(-100n);
+      });
+    });
+
+    describe('decode', () => {
+      it('should convert bigint to number', () => {
+        expect(bigintToNumber.decode(42n)).toBe(42);
+      });
+
+      it('should convert zero', () => {
+        expect(bigintToNumber.decode(0n)).toBe(0);
+      });
+
+      it('should convert negative bigint', () => {
+        expect(bigintToNumber.decode(-100n)).toBe(-100);
+      });
+
+      it('should throw RangeError for values exceeding MAX_SAFE_INTEGER', () => {
+        expect(() => bigintToNumber.decode(BigInt(Number.MAX_SAFE_INTEGER) + 1n)).toThrow(RangeError);
+      });
+
+      it('should throw RangeError for values below MIN_SAFE_INTEGER', () => {
+        expect(() => bigintToNumber.decode(BigInt(Number.MIN_SAFE_INTEGER) - 1n)).toThrow(RangeError);
+      });
+
+      it('should accept MAX_SAFE_INTEGER exactly', () => {
+        expect(bigintToNumber.decode(BigInt(Number.MAX_SAFE_INTEGER))).toBe(Number.MAX_SAFE_INTEGER);
+      });
+
+      it('should round-trip correctly', () => {
+        const original = 123456;
+        const encoded = bigintToNumber.encode(original);
+        const decoded = bigintToNumber.decode(encoded);
+        expect(decoded).toBe(original);
+      });
+    });
+  });
+
+  describe('bigintToString', () => {
+    describe('encode', () => {
+      it('should convert string to bigint', () => {
+        expect(bigintToString.encode('42')).toBe(42n);
+      });
+
+      it('should handle large values beyond safe integer range', () => {
+        const large = '9007199254740993'; // MAX_SAFE_INTEGER + 2
+        expect(bigintToString.encode(large)).toBe(9007199254740993n);
+      });
+
+      it('should handle negative string values', () => {
+        expect(bigintToString.encode('-100')).toBe(-100n);
+      });
+
+      it('should throw for non-numeric strings', () => {
+        expect(() => bigintToString.encode('not-a-number')).toThrow();
+      });
+    });
+
+    describe('decode', () => {
+      it('should convert bigint to string', () => {
+        expect(bigintToString.decode(42n)).toBe('42');
+      });
+
+      it('should handle large values', () => {
+        const large = 9007199254740993n;
+        expect(bigintToString.decode(large)).toBe('9007199254740993');
+      });
+
+      it('should handle zero', () => {
+        expect(bigintToString.decode(0n)).toBe('0');
+      });
+
+      it('should round-trip correctly with large values', () => {
+        const original = '9007199254740993';
+        const encoded = bigintToString.encode(original);
+        const decoded = bigintToString.decode(encoded);
+        expect(decoded).toBe(original);
+      });
+    });
+  });
+
+  describe('typedStruct', () => {
+    interface TestType {
+      name: string;
+      count: number;
+    }
+
+    it('should encode typed values', () => {
+      const transformer = typedStruct<TestType>();
+      const result = transformer.encode({ name: 'test', count: 42 });
+      expect(result).toEqual({ name: 'test', count: 42 });
+    });
+
+    it('should decode to typed values', () => {
+      const transformer = typedStruct<TestType>();
+      const result = transformer.decode({ name: 'test', count: 42 });
+      expect(result.name).toBe('test');
+      expect(result.count).toBe(42);
+    });
+
+    it('should sanitize like struct (strip undefined, convert Date)', () => {
+      const transformer = typedStruct<any>();
+      const date = new Date('2024-01-15T10:30:00.000Z');
+      const result = transformer.encode({ created: date, removed: undefined, kept: 'yes' });
+      expect(result).toEqual({ created: '2024-01-15T10:30:00.000Z', kept: 'yes' });
+    });
+
+    it('should throw TypeError for non-serializable types', () => {
+      const transformer = typedStruct<any>();
+      expect(() => transformer.encode({ fn: () => {} })).toThrow(TypeError);
     });
   });
 

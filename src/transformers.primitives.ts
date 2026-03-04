@@ -10,8 +10,8 @@ import type { JsonObject } from '@bufbuild/protobuf';
  * Timestamp transformer with safer encoding that handles various date formats
  * Use this for timestamp with timezone columns
  */
-export const timestamp: Transformer<Timestamp, Date> = {
-  encode: (date: Date) => {
+export const timestamp: Transformer<Timestamp, Date | string | number> = {
+  encode: (date) => {
     // Already a valid Date — fast path
     if (date instanceof Date && !isNaN(date.getTime())) {
       return timestampFromDate(date);
@@ -39,8 +39,8 @@ export const timestamp: Transformer<Timestamp, Date> = {
  * Handles conversion between Protobuf Timestamp and JavaScript Date objects
  * where only the date portion is significant (time is set to midnight UTC)
  */
-export const datestamp: Transformer<Timestamp, Date> = {
-  encode: (date: Date) => {
+export const datestamp: Transformer<Timestamp, Date | string | number> = {
+  encode: (date) => {
     let d: Date;
 
     // Already a valid Date — fast path
@@ -84,6 +84,39 @@ export const json = <T>(): Transformer<string, T | undefined> => ({
     return JSON.parse(value) as T;
   },
 });
+
+/**
+ * Bigint-to-number transformer for protobuf int64/uint64 fields.
+ *
+ * Bufbuild v2 maps int64/uint64 to `bigint`. Use this when your domain
+ * model expects a regular `number` (safe-integer range only).
+ *
+ * Throws a RangeError if the bigint value exceeds Number.MAX_SAFE_INTEGER
+ * or is below Number.MIN_SAFE_INTEGER.
+ */
+export const bigintToNumber: Transformer<bigint, number> = {
+  encode: (value: number) => BigInt(value),
+  decode: (value: bigint) => {
+    if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
+      throw new RangeError(
+        `bigintToNumber.decode: value ${value} exceeds safe integer range`,
+      );
+    }
+    return Number(value);
+  },
+};
+
+/**
+ * Bigint-to-string transformer for protobuf int64/uint64 fields.
+ *
+ * Bufbuild v2 maps int64/uint64 to `bigint`. Use this when your domain
+ * model stores large integers as strings (e.g. for JSON serialization
+ * or database IDs that exceed safe integer range).
+ */
+export const bigintToString: Transformer<bigint, string> = {
+  encode: (value: string) => BigInt(value),
+  decode: (value: bigint) => value.toString(),
+};
 
 /**
  * Identity transformer (no transformation)
@@ -182,3 +215,21 @@ export const struct: Transformer<JsonObject, unknown> = {
   },
   decode: (value: JsonObject) => value,
 };
+
+/**
+ * Generic struct transformer for google.protobuf.Struct (JsonObject).
+ *
+ * Like `struct`, but typed so consumers don't need to cast.
+ *
+ * @example
+ * ```typescript
+ * interface Metadata { theme: string; version: number }
+ * const metadataMapper = createMapper({
+ *   fields: { metadata: typedStruct<Metadata>() },
+ * });
+ * ```
+ */
+export const typedStruct = <T>(): Transformer<JsonObject, T> => ({
+  encode: (value: T) => sanitizeForStruct(value) as JsonObject,
+  decode: (value: JsonObject) => value as T,
+});
