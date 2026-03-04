@@ -1,15 +1,374 @@
 # ts-proto-mapper
 
-To install dependencies:
+Type-safe bidirectional mapping between Protocol Buffer messages and TypeScript domain objects.
+
+Built for use with [`@bufbuild/protobuf`](https://github.com/bufbuild/protobuf-es).
+
+## Install
 
 ```bash
-bun install
+bun add ts-proto-mapper
+# or
+npm install ts-proto-mapper
 ```
 
-To run:
+Peer dependency:
 
 ```bash
-bun run index.ts
+bun add @bufbuild/protobuf
 ```
 
-This project was created using `bun init` in bun v1.3.9. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+## Quick Start
+
+```typescript
+import {
+  createMapper,
+  createAutoEnumTransformer,
+  timestamp,
+  optional,
+} from 'ts-proto-mapper';
+
+// 1. Create enum transformer
+const statusTransformer = createAutoEnumTransformer<'active' | 'inactive'>(
+  MyProtoEnum,
+  { name: 'Status' },
+);
+
+// 2. Create object mapper
+const userMapper = createMapper<ProtoUser, DomainUser>(ProtoUserSchema, {
+  fields: {
+    status: statusTransformer,
+    createdAt: optional(timestamp),
+  },
+});
+
+// 3. Use it
+const domainUser = userMapper.decode(protoUser);
+const protoUser = userMapper.encode(domainUser);
+```
+
+## Core Concepts
+
+### Transformer
+
+A bidirectional converter between proto and domain types:
+
+```typescript
+interface Transformer<TProto, TDomain> {
+  encode: (value: TDomain) => TProto;
+  decode: (value: TProto) => TDomain;
+}
+```
+
+### Mapper
+
+Object-level bidirectional converter with field transformers:
+
+```typescript
+interface Mapper<TProto, TDomain> {
+  encode(domain: TDomain): TProto;
+  decode(proto: TProto): TDomain;
+  encodeMany(domains: TDomain[]): TProto[];
+  decodeMany(protos: TProto[]): TDomain[];
+  encodeSafe(domain: TDomain): TransformResult<TProto>;
+  decodeSafe(proto: TProto): TransformResult<TDomain>;
+}
+```
+
+## Features
+
+- **Full Type Safety** — No `any` types, strict generics throughout, correct type inference
+- **Composability** — Chain transformers together, reuse field transformers across mappers
+- **Error Handling** — Custom error types with context, safe methods returning `Result<T>`
+- **Flexibility** — Lifecycle hooks (`beforeEncode`, `afterEncode`, `beforeDecode`, `afterDecode`), validation support
+- **Performance** — Reverse mappings computed once at creation time, efficient batch operations
+
+## API Reference
+
+### Enum Transformers
+
+#### `createEnumTransformer`
+
+Manual enum mapping with full control:
+
+```typescript
+const statusTransformer = createEnumTransformer<number, 'active' | 'inactive'>({
+  mapping: new Map([
+    [1, 'active'],
+    [2, 'inactive'],
+  ]),
+  protoDefault: 0,
+  domainDefault: 'active',
+  name: 'Status',
+});
+
+statusTransformer.decode(1); // 'active'
+statusTransformer.encode('inactive'); // 2
+```
+
+#### `createAutoEnumTransformer`
+
+Automatic mapping from proto enum objects:
+
+```typescript
+const statusTransformer = createAutoEnumTransformer<'active' | 'inactive'>(
+  {
+    STATUS_UNSPECIFIED: 0,
+    STATUS_ACTIVE: 1,
+    STATUS_INACTIVE: 2,
+  },
+  {
+    transform: (key) => key.replace('STATUS_', '').toLowerCase(),
+    name: 'Status',
+  },
+);
+```
+
+### Object Mappers
+
+#### `createMapper`
+
+Create a bidirectional object mapper:
+
+```typescript
+const userMapper = createMapper<ProtoUser, DomainUser>(ProtoUserSchema, {
+  // Field transformers
+  fields: {
+    status: statusTransformer,
+    createdAt: optional(timestamp),
+    metadata: optional(json<Record<string, unknown>>()),
+  },
+
+  // Hooks
+  beforeEncode: (domain) => {
+    return domain;
+  },
+  afterDecode: (domain) => {
+    return domain;
+  },
+});
+```
+
+### Built-in Transformers
+
+#### `timestamp`
+
+```typescript
+const timestamp: Transformer<Timestamp, Date>;
+```
+
+Converts proto timestamps to Date objects.
+
+#### `datestamp`
+
+```typescript
+const datestamp: Transformer<Timestamp, Date>;
+```
+
+Like `timestamp`, but normalizes to midnight UTC (date-only).
+
+#### `json`
+
+```typescript
+const metadata = json<MyType>();
+```
+
+Converts JSON strings to typed objects.
+
+#### `identity`
+
+```typescript
+const passthrough = identity<string>();
+```
+
+No transformation, just type casting.
+
+#### `trimmedString`
+
+```typescript
+const trimmedString: Transformer<string, string>;
+```
+
+Trims whitespace on decode.
+
+#### `struct`
+
+```typescript
+const struct: Transformer<JsonObject, Record<string, unknown>>;
+```
+
+Converts `google.protobuf.Struct` JSON objects.
+
+### Transformer Combinators
+
+#### `optional`
+
+```typescript
+const optionalTimestamp = optional(timestamp);
+// Transformer<Timestamp | undefined, Date | undefined>
+```
+
+#### `nullable`
+
+```typescript
+const nullableTimestamp = nullable(timestamp);
+// Transformer<Timestamp | null | undefined, Date | null | undefined>
+```
+
+#### `array`
+
+```typescript
+const statusArray = array(statusTransformer);
+// Transformer<number[], ('active' | 'inactive')[]>
+```
+
+#### `composeTransformers`
+
+```typescript
+const composed = composeTransformers(trimTransformer, uppercaseTransformer);
+```
+
+### Custom Transformers
+
+#### `createTransformer`
+
+```typescript
+const emailTransformer = createTransformer<string, string>({
+  encode: (email) => email.toLowerCase().trim(),
+  decode: (email) => email.toLowerCase().trim(),
+});
+```
+
+#### `createSafeTransformer`
+
+Like `createTransformer`, but wraps results in `TransformResult<T>`:
+
+```typescript
+const safeTransformer = createSafeTransformer<number, string>({
+  encode: (str) => Number(str),
+  decode: (num) => String(num),
+});
+
+const result = safeTransformer.encode('42');
+if (result.success) {
+  console.log(result.value); // 42
+}
+```
+
+#### `withValidation`
+
+```typescript
+const validatedEmail = withValidation(emailTransformer, {
+  encode: (email) => {
+    if (!email.includes('@')) throw new Error('Invalid email');
+  },
+});
+```
+
+#### `withLogging`
+
+```typescript
+const logged = withLogging(statusTransformer, 'Status');
+```
+
+### Safe Transformations
+
+Use `*Safe` methods to get `Result<T>` instead of throwing:
+
+```typescript
+const result = userMapper.decodeSafe(protoUser);
+
+if (result.success) {
+  console.log('User:', result.value);
+} else {
+  console.error('Error:', result.error.message);
+}
+```
+
+### Error Types
+
+#### `TransformError`
+
+Base error for transformation failures:
+
+```typescript
+catch (error) {
+  if (error instanceof TransformError) {
+    console.error(error.context);
+  }
+}
+```
+
+#### `EnumMappingError`
+
+Specific error for enum mapping failures:
+
+```typescript
+catch (error) {
+  if (error instanceof EnumMappingError) {
+    console.error(error.context);
+  }
+}
+```
+
+## Common Patterns
+
+### Nested Objects
+
+```typescript
+const addressMapper = createMapper<ProtoAddress, DomainAddress>(ProtoAddressSchema);
+
+const userMapper = createMapper<ProtoUser, DomainUser>(ProtoUserSchema, {
+  fields: {
+    address: optional(
+      createTransformer({
+        encode: (addr) => addressMapper.encode(addr),
+        decode: (addr) => addressMapper.decode(addr),
+      }),
+    ),
+  },
+});
+```
+
+### Validation Hooks
+
+```typescript
+const postMapper = createMapper<ProtoPost, DomainPost>(ProtoPostSchema, {
+  fields: { createdAt: optional(timestamp) },
+  beforeEncode: (domain) => {
+    if (!domain.title || domain.title.length < 3) {
+      throw new Error('Title must be at least 3 characters');
+    }
+    return domain;
+  },
+});
+```
+
+### Batch Operations
+
+```typescript
+const domainUsers = userMapper.decodeMany(protoUsers);
+const protoUsers = userMapper.encodeMany(domainUsers);
+```
+
+## Type Utilities
+
+Extract types from transformers and mappers:
+
+```typescript
+import type {
+  DomainType,
+  ProtoType,
+  MapperDomainType,
+  MapperProtoType,
+} from 'ts-proto-mapper';
+
+type MyDomain = DomainType<typeof myTransformer>;
+type MyProto = ProtoType<typeof myTransformer>;
+type UserDomain = MapperDomainType<typeof userMapper>;
+type UserProto = MapperProtoType<typeof userMapper>;
+```
+
+## License
+
+MIT

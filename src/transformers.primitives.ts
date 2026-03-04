@@ -1,6 +1,6 @@
 import type { Transformer } from './types.js';
 import {
-  Timestamp,
+  type Timestamp,
   timestampFromDate,
   timestampDate,
 } from '@bufbuild/protobuf/wkt';

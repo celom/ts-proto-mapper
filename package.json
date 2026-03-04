@@ -1,11 +1,50 @@
 {
   "name": "ts-proto-mapper",
-  "module": "./src/index.ts",
+  "version": "0.1.0",
+  "description": "Type-safe bidirectional mapping between Protocol Buffer messages and TypeScript domain objects",
   "type": "module",
-  "devDependencies": {
-    "@types/bun": "latest"
+  "module": "./src/index.ts",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "types": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src",
+    "!src/**/*.spec.ts",
+    "!src/test-fixtures.ts",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "protobuf",
+    "mapper",
+    "transformer",
+    "proto",
+    "grpc",
+    "bufbuild",
+    "typescript",
+    "bidirectional"
+  ],
+  "license": "MIT",
+  "author": "Carlos Mimoso",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/celom/ts-proto-mapper.git"
   },
   "peerDependencies": {
+    "@bufbuild/protobuf": "^2",
     "typescript": "^5"
+  },
+  "devDependencies": {
+    "@bufbuild/protobuf": "^2",
+    "@types/bun": "latest"
   }
 }

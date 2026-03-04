@@ -7,7 +7,7 @@
 import { create, type Message } from '@bufbuild/protobuf';
 import type { Mapper, MapperConfig, TransformResult } from './types.js';
 import { TransformError } from './errors.js';
-import { GenMessage } from '@bufbuild/protobuf/codegenv2';
+import type { GenMessage } from '@bufbuild/protobuf/codegenv2';
 
 /**
  * Create a type-safe object mapper

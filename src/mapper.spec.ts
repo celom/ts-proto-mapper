@@ -2,7 +2,7 @@
  * Tests for proto mapper utilities
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { create } from '@bufbuild/protobuf';
 import {
   createTransformer,
@@ -23,11 +23,11 @@ import {
   EnumMappingError,
 } from './index.js';
 import {
-  Profile as ProtoProfile,
+  type Profile as ProtoProfile,
   ProfileSchema,
   ProtoConsentType,
-} from '../gen/user/v1/gen_types_pb.js';
-import { ProtoUserRole } from '../gen/common/v1/gen_types_pb.js';
+  ProtoUserRole,
+} from './test-fixtures.js';
 
 export const USER_ROLES = ['student', 'parent', 'teacher'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
@@ -512,13 +512,13 @@ describe('Object Mapper', () => {
 
       const protos = mapper.encodeMany(domains);
       expect(protos).toHaveLength(2);
-      expect(protos[0].accountId).toBe('account-1');
-      expect(protos[1].accountId).toBe('account-2');
+      expect(protos[0]!.accountId).toBe('account-1');
+      expect(protos[1]!.accountId).toBe('account-2');
 
       const decoded = mapper.decodeMany(protos);
       expect(decoded).toHaveLength(2);
-      expect(decoded[0].accountId).toBe('account-1');
-      expect(decoded[1].accountId).toBe('account-2');
+      expect(decoded[0]!.accountId).toBe('account-1');
+      expect(decoded[1]!.accountId).toBe('account-2');
     });
 
     it('should handle safe encode/decode', () => {
