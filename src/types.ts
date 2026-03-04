@@ -4,7 +4,9 @@ import type { Message } from '@bufbuild/protobuf';
  * Bidirectional transformer between proto and domain types
  */
 export interface Transformer<TProto, TDomain> {
+  /** Encode a domain value to a proto value */
   encode: (value: TDomain) => TProto;
+  /** Decode a proto value to a domain value */
   decode: (value: TProto) => TDomain;
 }
 
@@ -19,7 +21,9 @@ export type TransformResult<T> =
  * Transformer with validation and error handling
  */
 export interface SafeTransformer<TProto, TDomain> {
+  /** Encode a domain value to a proto value, returning a result with success or error */
   encode: (value: TDomain) => TransformResult<TProto>;
+  /** Decode a proto value to a domain value, returning a result with success or error */
   decode: (value: TProto) => TransformResult<TDomain>;
 }
 
@@ -41,10 +45,15 @@ export interface EnumTransformerConfig<TProto extends number, TDomain> {
  * Configuration for object mappers
  */
 export interface MapperConfig<TProto extends Message, TDomain> {
+  /** Optional custom field transformers for specific fields */
   fields?: Record<string, Transformer<any, any>>;
+  /** Optional hooks for custom logic before encoding */
   beforeEncode?: (domain: TDomain) => TDomain;
+  /** Optional hooks for custom logic after encoding */
   afterEncode?: (proto: TProto) => TProto;
+  /** Optional hooks for custom logic before decoding */
   beforeDecode?: (proto: TProto) => TProto;
+  /** Optional hooks for custom logic after decoding */
   afterDecode?: (domain: TDomain) => TDomain;
 }
 
@@ -52,11 +61,17 @@ export interface MapperConfig<TProto extends Message, TDomain> {
  * Bidirectional mapper interface
  */
 export interface Mapper<TProto, TDomain> {
+  /** Encode a domain object to a proto message */
   encode(domain: TDomain): TProto;
+  /** Decode a proto message to a domain object */
   decode(proto: TProto): TDomain;
+  /** Encode an array of domain objects to an array of proto messages */
   encodeMany(domains: TDomain[]): TProto[];
+  /** Decode an array of proto messages to an array of domain objects */
   decodeMany(protos: TProto[]): TDomain[];
+  /** Encode a domain object to a proto message, returning a result with success or error */
   encodeSafe(domain: TDomain): TransformResult<TProto>;
+  /** Decode a proto message to a domain object, returning a result with success or error */
   decodeSafe(proto: TProto): TransformResult<TDomain>;
 }
 
