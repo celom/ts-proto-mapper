@@ -48,7 +48,7 @@ export function nullable<TProto, TDomain>(
   return {
     encode: (value: TDomain | null | undefined): TProto | null | undefined => {
       if (value === null || value === undefined) {
-        return null; // Always return undefined for protobuf, never null
+        return undefined; // Always return undefined for protobuf, never null
       }
       try {
         return transformer.encode(value);

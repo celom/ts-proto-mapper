@@ -303,8 +303,8 @@ describe('Transformer Combinators', () => {
       const nullableTransformer = nullable(base);
 
       expect(nullableTransformer.encode('42')).toBe(42);
-      expect(nullableTransformer.encode(null)).toBeNull();
-      expect(nullableTransformer.encode(undefined)).toBeNull();
+      expect(nullableTransformer.encode(null)).toBeUndefined();
+      expect(nullableTransformer.encode(undefined)).toBeUndefined();
 
       expect(nullableTransformer.decode(42)).toBe('42');
       expect(nullableTransformer.decode(null)).toBeNull();

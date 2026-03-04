@@ -12,37 +12,22 @@ import type { JsonObject } from '@bufbuild/protobuf';
  */
 export const timestamp: Transformer<Timestamp, Date> = {
   encode: (date: Date) => {
-    // Handle null/undefined (shouldn't reach here if using nullable wrapper, but defensive)
-    if (date === null || date === undefined) {
-      return timestampFromDate(new Date(0)); // Unix epoch
-    }
-
-    // Handle proper Date objects
-    if (date instanceof Date) {
+    // Already a valid Date — fast path
+    if (date instanceof Date && !isNaN(date.getTime())) {
       return timestampFromDate(date);
     }
 
-    // If it's a string or number, convert to Date first
+    // Coerce string/number (common runtime edge cases from JSON, DB drivers, etc.)
     if (typeof date === 'string' || typeof date === 'number') {
-      return timestampFromDate(new Date(date));
-    }
-
-    // Handle objects that might have date-like properties
-    if (typeof date === 'object' && date !== null) {
-      // Try to convert to Date
-      try {
-        const d = new Date(date as any);
-        if (!isNaN(d.getTime())) {
-          return timestampFromDate(d);
-        }
-      } catch (e) {
-        // Ignore conversion errors
+      const coerced = new Date(date);
+      if (!isNaN(coerced.getTime())) {
+        return timestampFromDate(coerced);
       }
     }
 
-    // Fallback to Unix epoch for invalid values
-    console.warn('Invalid date value passed to timestamp transformer:', date);
-    return timestampFromDate(new Date(0));
+    throw new TypeError(
+      `timestamp.encode expected a valid Date (or coercible string/number), got: ${String(date)}`,
+    );
   },
   decode: (ts: Timestamp) => timestampDate(ts),
 };
@@ -56,54 +41,29 @@ export const timestamp: Transformer<Timestamp, Date> = {
  */
 export const datestamp: Transformer<Timestamp, Date> = {
   encode: (date: Date) => {
-    // Handle null/undefined
-    if (date === null || date === undefined) {
-      return timestampFromDate(new Date(0));
-    }
+    let d: Date;
 
-    // Handle proper Date objects - normalize to midnight UTC
-    if (date instanceof Date) {
-      const normalized = new Date(
-        Date.UTC(
-          date.getFullYear(),
-          date.getMonth(),
-          date.getDate(),
-          0,
-          0,
-          0,
-          0,
-        ),
-      );
-      return timestampFromDate(normalized);
-    }
-
-    // If it's a string or number, convert to Date first, then normalize
-    if (typeof date === 'string' || typeof date === 'number') {
-      const d = new Date(date);
-      const normalized = new Date(
-        Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0),
-      );
-      return timestampFromDate(normalized);
-    }
-
-    // Handle objects that might have date-like properties
-    if (typeof date === 'object' && date !== null) {
-      try {
-        const d = new Date(date as any);
-        if (!isNaN(d.getTime())) {
-          const normalized = new Date(
-            Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0),
-          );
-          return timestampFromDate(normalized);
-        }
-      } catch (e) {
-        // Ignore conversion errors
+    // Already a valid Date — fast path
+    if (date instanceof Date && !isNaN(date.getTime())) {
+      d = date;
+    } else if (typeof date === 'string' || typeof date === 'number') {
+      // Coerce string/number (common runtime edge cases from JSON, DB drivers, etc.)
+      d = new Date(date);
+      if (isNaN(d.getTime())) {
+        throw new TypeError(
+          `datestamp.encode expected a valid Date (or coercible string/number), got: ${String(date)}`,
+        );
       }
+    } else {
+      throw new TypeError(
+        `datestamp.encode expected a valid Date (or coercible string/number), got: ${String(date)}`,
+      );
     }
 
-    // Fallback to Unix epoch
-    console.warn('Invalid date value passed to date transformer:', date);
-    return timestampFromDate(new Date(0));
+    const normalized = new Date(
+      Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0),
+    );
+    return timestampFromDate(normalized);
   },
   decode: (ts: Timestamp) => {
     const d = timestampDate(ts);
@@ -117,10 +77,10 @@ export const datestamp: Transformer<Timestamp, Date> = {
 /**
  * JSON transformer (string <-> object)
  */
-export const json = <T>(): Transformer<string, T> => ({
-  encode: (value: T) => JSON.stringify(value),
-  decode: (value: string) => {
-    if (!value) return undefined as T;
+export const json = <T>(): Transformer<string, T | undefined> => ({
+  encode: (value: T | undefined) => (value === undefined ? '' : JSON.stringify(value)),
+  decode: (value: string): T | undefined => {
+    if (!value) return undefined;
     return JSON.parse(value) as T;
   },
 });
@@ -166,8 +126,7 @@ function sanitizeForStruct(obj: unknown, path = 'root'): unknown {
   // Handle Date objects
   if (obj instanceof Date) {
     if (isNaN(obj.getTime())) {
-      console.warn(`Invalid Date at ${path}, using null`);
-      return null;
+      throw new TypeError(`Invalid Date at ${path}`);
     }
     return obj.toISOString();
   }
@@ -179,25 +138,19 @@ function sanitizeForStruct(obj: unknown, path = 'root'): unknown {
 
   // Handle plain objects
   if (typeof obj === 'object') {
-    try {
-      const sanitized: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(obj)) {
-        if (value !== undefined) {
-          sanitized[key] = sanitizeForStruct(value, `${path}.${key}`);
-        }
+    const sanitized: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(obj)) {
+      if (value !== undefined) {
+        sanitized[key] = sanitizeForStruct(value, `${path}.${key}`);
       }
-      return sanitized;
-    } catch (error) {
-      console.warn(`Error sanitizing object at ${path}:`, error);
-      return null;
     }
+    return sanitized;
   }
 
-  // Warn about non-serializable types (Functions, Symbols, etc.)
-  console.warn(
-    `Non-serializable type ${typeof obj} at ${path}, using null`,
+  // Throw for non-serializable types (Functions, Symbols, etc.)
+  throw new TypeError(
+    `Non-serializable type ${typeof obj} at ${path}`,
   );
-  return null;
 }
 
 /**
@@ -207,8 +160,7 @@ function sanitizeForStruct(obj: unknown, path = 'root'): unknown {
  * - Removes undefined values (protobuf cannot serialize undefined)
  * - Converts Date objects to ISO strings
  * - Handles nested objects and arrays
- * - Warns about non-serializable types (Functions, Symbols, etc.)
- * - Returns null for invalid values with console warnings
+ * - Throws for non-serializable types (Functions, Symbols, etc.)
  *
  * Use this for fields that need arbitrary JSON-like structures.
  *
@@ -226,12 +178,7 @@ function sanitizeForStruct(obj: unknown, path = 'root'): unknown {
  */
 export const struct: Transformer<JsonObject, unknown> = {
   encode: (value: unknown) => {
-    try {
-      return sanitizeForStruct(value) as JsonObject;
-    } catch (error) {
-      console.warn('Struct encoding failed, returning empty object:', error);
-      return {} as JsonObject;
-    }
+    return sanitizeForStruct(value) as JsonObject;
   },
   decode: (value: JsonObject) => value,
 };

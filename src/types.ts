@@ -46,7 +46,9 @@ export interface EnumTransformerConfig<TProto extends number, TDomain> {
  */
 export interface MapperConfig<TProto extends Message, TDomain> {
   /** Optional custom field transformers for specific fields */
-  fields?: Record<string, Transformer<any, any>>;
+  fields?: {
+    [K in keyof TProto & keyof TDomain]?: Transformer<any, any>;
+  };
   /** Optional hooks for custom logic before encoding */
   beforeEncode?: (domain: TDomain) => TDomain;
   /** Optional hooks for custom logic after encoding */

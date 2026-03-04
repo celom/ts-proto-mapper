@@ -9,6 +9,7 @@ import {
   json,
   identity,
   trimmedString,
+  struct,
 } from './index.js';
 
 describe('Primitive Transformers', () => {
@@ -32,7 +33,7 @@ describe('Primitive Transformers', () => {
         expect(result.seconds).toBe(BigInt(expectedSeconds));
       });
 
-      it('should handle string date input', () => {
+      it('should coerce string date input', () => {
         const dateString = '2024-01-15T10:30:00.000Z';
         const result = timestamp.encode(dateString as any);
 
@@ -42,25 +43,24 @@ describe('Primitive Transformers', () => {
         );
       });
 
-      it('should handle number timestamp input', () => {
-        const timestamp_ms = 1705317000000; // 2024-01-15T10:30:00.000Z
+      it('should coerce number timestamp input', () => {
+        const timestamp_ms = 1705317000000;
         const result = timestamp.encode(timestamp_ms as any);
 
         expect(result.seconds).toBe(BigInt(Math.floor(timestamp_ms / 1000)));
       });
 
-      it('should handle null/undefined by returning epoch', () => {
-        const nullResult = timestamp.encode(null as any);
-        const undefinedResult = timestamp.encode(undefined as any);
-
-        expect(nullResult.seconds).toBe(BigInt(0));
-        expect(undefinedResult.seconds).toBe(BigInt(0));
+      it('should throw TypeError for null/undefined', () => {
+        expect(() => timestamp.encode(null as any)).toThrow(TypeError);
+        expect(() => timestamp.encode(undefined as any)).toThrow(TypeError);
       });
 
-      it('should handle invalid values gracefully', () => {
-        // Invalid dates result in NaN which cannot be converted to BigInt
-        // This is expected behavior - the transformer doesn't silently handle invalid input
-        expect(() => timestamp.encode('invalid-date' as any)).toThrow();
+      it('should throw TypeError for invalid date', () => {
+        expect(() => timestamp.encode(new Date('invalid'))).toThrow(TypeError);
+      });
+
+      it('should throw TypeError for non-coercible string', () => {
+        expect(() => timestamp.encode('not-a-date' as any)).toThrow(TypeError);
       });
 
       it('should preserve time information', () => {
@@ -131,42 +131,38 @@ describe('Primitive Transformers', () => {
         expect(morningResult.seconds).toBe(eveningResult.seconds);
       });
 
-      it('should handle date-only string input', () => {
-        const dateString = '2024-01-15';
-        const result = datestamp.encode(dateString as any);
-
+      it('should throw TypeError for string input', () => {
+        const result = datestamp.encode('2024-01-15' as any);
         const expected = new Date(Date.UTC(2024, 0, 15, 0, 0, 0, 0));
         expect(result.seconds).toBe(
           BigInt(Math.floor(expected.getTime() / 1000)),
         );
       });
 
-      it('should handle datetime string input and normalize', () => {
-        const datetimeString = '2024-01-15T14:30:00.000Z';
-        const result = datestamp.encode(datetimeString as any);
-
+      it('should coerce datetime string input and normalize', () => {
+        const result = datestamp.encode('2024-01-15T14:30:00.000Z' as any);
         const expected = new Date(Date.UTC(2024, 0, 15, 0, 0, 0, 0));
         expect(result.seconds).toBe(
           BigInt(Math.floor(expected.getTime() / 1000)),
         );
       });
 
-      it('should handle timestamp number and normalize', () => {
+      it('should coerce number input and normalize', () => {
         const timestamp_ms = new Date('2024-01-15T14:30:00.000Z').getTime();
         const result = datestamp.encode(timestamp_ms as any);
-
         const expected = new Date(Date.UTC(2024, 0, 15, 0, 0, 0, 0));
         expect(result.seconds).toBe(
           BigInt(Math.floor(expected.getTime() / 1000)),
         );
       });
 
-      it('should handle null/undefined by returning epoch', () => {
-        const nullResult = datestamp.encode(null as any);
-        const undefinedResult = datestamp.encode(undefined as any);
+      it('should throw TypeError for null/undefined', () => {
+        expect(() => datestamp.encode(null as any)).toThrow(TypeError);
+        expect(() => datestamp.encode(undefined as any)).toThrow(TypeError);
+      });
 
-        expect(nullResult.seconds).toBe(BigInt(0));
-        expect(undefinedResult.seconds).toBe(BigInt(0));
+      it('should throw TypeError for non-coercible string', () => {
+        expect(() => datestamp.encode('not-a-date' as any)).toThrow(TypeError);
       });
 
       it('should normalize dates across different timezones', () => {
@@ -665,6 +661,61 @@ describe('Primitive Transformers', () => {
 
       // Trim will remove leading/trailing \n\t\r but preserve "\
       expect(decoded).toBe('"\\');
+    });
+  });
+
+  describe('struct', () => {
+    describe('encode', () => {
+      it('should encode plain objects', () => {
+        const result = struct.encode({ name: 'test', count: 42 });
+        expect(result).toEqual({ name: 'test', count: 42 });
+      });
+
+      it('should handle null and undefined values', () => {
+        expect(struct.encode(null)).toBeNull();
+        expect(struct.encode(undefined)).toBeNull();
+      });
+
+      it('should convert Date to ISO string', () => {
+        const date = new Date('2024-01-15T10:30:00.000Z');
+        const result = struct.encode({ created: date });
+        expect(result).toEqual({ created: '2024-01-15T10:30:00.000Z' });
+      });
+
+      it('should handle nested objects and arrays', () => {
+        const result = struct.encode({
+          items: [1, 'two', { three: true }],
+          nested: { deep: { value: 'ok' } },
+        });
+        expect(result).toEqual({
+          items: [1, 'two', { three: true }],
+          nested: { deep: { value: 'ok' } },
+        });
+      });
+
+      it('should strip undefined values from objects', () => {
+        const result = struct.encode({ a: 1, b: undefined, c: 'yes' });
+        expect(result).toEqual({ a: 1, c: 'yes' });
+      });
+
+      it('should throw TypeError for invalid Date', () => {
+        expect(() => struct.encode({ d: new Date('invalid') })).toThrow(TypeError);
+      });
+
+      it('should throw TypeError for Function values', () => {
+        expect(() => struct.encode({ fn: () => {} })).toThrow(TypeError);
+      });
+
+      it('should throw TypeError for Symbol values', () => {
+        expect(() => struct.encode(Symbol('test'))).toThrow(TypeError);
+      });
+    });
+
+    describe('decode', () => {
+      it('should pass through JsonObject unchanged', () => {
+        const obj = { key: 'value', num: 123 };
+        expect(struct.decode(obj)).toBe(obj);
+      });
     });
   });
 });

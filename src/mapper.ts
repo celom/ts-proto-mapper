@@ -16,20 +16,15 @@ export function createMapper<TProto extends Message, TDomain>(
   protoSchema: GenMessage<TProto>,
   config?: MapperConfig<TProto, TDomain>,
 ): Mapper<TProto, TDomain> {
-  const {
-    fields = {},
-    beforeEncode,
-    afterEncode,
-    beforeDecode,
-    afterDecode,
-  } = config ?? {};
+  const { fields, beforeEncode, afterEncode, beforeDecode, afterDecode } =
+    config ?? {};
 
   const transformField = (
     key: string,
     value: unknown,
     direction: 'encode' | 'decode',
   ): unknown => {
-    const transformer = fields[key as keyof typeof fields];
+    const transformer = fields?.[key as keyof typeof fields];
     if (!transformer) return value;
 
     try {
